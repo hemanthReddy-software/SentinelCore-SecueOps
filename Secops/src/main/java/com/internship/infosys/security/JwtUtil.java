@@ -1,17 +1,15 @@
 package com.internship.infosys.security;
 
-import io.jsonwebtoken.Claims;
-import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.SignatureAlgorithm;
-import io.jsonwebtoken.security.Keys;
-import jakarta.annotation.PostConstruct;
+import java.nio.charset.StandardCharsets;
+import java.security.Key;
+import java.util.Date;
+
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
-import javax.crypto.SecretKey;
-import java.nio.charset.StandardCharsets;
-import java.util.Date;
-import java.util.function.Function;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
 
 @Component
 public class JwtUtil {
@@ -22,54 +20,76 @@ public class JwtUtil {
     @Value("${jwt.expiration}")
     private long expiration;
 
-    private SecretKey key;
-
-    @PostConstruct
-    public void init() {
-        key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    private Key getSigningKey() {
+        return Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
     }
 
+    // ===============================
     // Generate JWT Token
-    public String generateToken(String email) {
+    // ===============================
+
+    public String generateToken(String username) {
+
+        Date now = new Date();
+
+        Date expiryDate = new Date(now.getTime() + expiration);
+
         return Jwts.builder()
-                .subject(email)
-                .issuedAt(new Date())
-                .expiration(new Date(System.currentTimeMillis() + expiration))
-                .signWith(key)
+                .subject(username)
+                .issuedAt(now)
+                .expiration(expiryDate)
+                .signWith(getSigningKey())
                 .compact();
     }
 
-    // Extract Username (Email)
+    // ===============================
+    // Extract Username
+    // ===============================
+
     public String extractUsername(String token) {
-        return extractClaim(token, Claims::getSubject);
+
+        return getClaims(token).getSubject();
     }
 
-    // Validate Token
-    public boolean validateToken(String token, String email) {
-        return email.equals(extractUsername(token)) && !isTokenExpired(token);
-    }
-
-    // Extract Any Claim
-    public <T> T extractClaim(String token, Function<Claims, T> claimsResolver) {
-        return claimsResolver.apply(extractAllClaims(token));
-    }
-
+    // ===============================
     // Extract Expiration
-    private Date extractExpiration(String token) {
-        return extractClaim(token, Claims::getExpiration);
+    // ===============================
+
+    public Date extractExpiration(String token) {
+
+        return getClaims(token).getExpiration();
     }
 
-    // Check Expiry
+    // ===============================
+    // Validate Token
+    // ===============================
+
+    public boolean validateToken(String token, String username) {
+
+        return extractUsername(token).equals(username)
+                && !isTokenExpired(token);
+    }
+
+    // ===============================
+    // Check Expiration
+    // ===============================
+
     private boolean isTokenExpired(String token) {
+
         return extractExpiration(token).before(new Date());
     }
 
-    // Parse Token
-    private Claims extractAllClaims(String token) {
+    // ===============================
+    // Parse Claims
+    // ===============================
+
+    private Claims getClaims(String token) {
+
         return Jwts.parser()
-                .verifyWith(key)
+                .verifyWith((javax.crypto.SecretKey) getSigningKey())
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
     }
+
 }

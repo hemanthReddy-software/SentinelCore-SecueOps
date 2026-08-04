@@ -1,73 +1,114 @@
 package com.internship.infosys.service;
 
-
-
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
+import com.internship.infosys.security.JwtUtil;
 import com.internship.infosys.dto.LoginRequest;
 import com.internship.infosys.dto.LoginResponse;
 import com.internship.infosys.dto.RegisterRequest;
+import com.internship.infosys.model.Role;
 import com.internship.infosys.model.User;
 import com.internship.infosys.repositary.UserRepository;
-import com.internship.infosys.security.JwtUtil;
-import com.internship.infosys.service.AuthService;
 
-import lombok.RequiredArgsConstructor;
-
-@SuppressWarnings("unused")
 @Service
-@RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
-    private final UserRepository repository;
+    @Autowired
+    private UserRepository userRepository;
 
-    private final PasswordEncoder encoder;
+    @Autowired
+    private PasswordEncoder passwordEncoder;
 
-    private final JwtUtil jwtUtil;
+    @Autowired
+    private JwtUtil jwtUtil;
+
+    @Autowired
+    private AuthenticationManager authenticationManager;
+
+    // ===========================
+    // REGISTER
+    // ===========================
 
     @Override
     public String register(RegisterRequest request) {
 
-        if (repository.existsByEmail(request.getEmail())) {
-            throw new RuntimeException("Email already exists");
+        if (userRepository.existsByEmail(request.getEmail())) {
+            throw new RuntimeException("Email already exists.");
         }
 
-        User user = User.builder()
-                .fullName(request.getFullName())
-                .email(request.getEmail())
-                .password(
-                        encoder.encode(request.getPassword()))
-                .role("ADMIN")
-                .build();
+        if (userRepository.existsByUsername(request.getUsername())) {
+            throw new RuntimeException("Username already exists.");
+        }
 
-        repository.save(user);
+        User user = new User();
 
-        return "User Registered Successfully";
+        user.setUsername(request.getUsername());
+
+        user.setEmail(request.getEmail());
+
+        user.setDepartment(request.getDepartment());
+
+        user.setPassword(
+                passwordEncoder.encode(request.getPassword()));
+
+        // Default Role
+
+        if (request.getRole() == null) {
+            user.setRole(Role.USER);
+        } else {
+            user.setRole(request.getRole());
+        }
+
+        userRepository.save(user);
+
+        return "Registration Successful";
     }
+
+    // ===========================
+    // LOGIN
+    // ===========================
 
     @Override
     public LoginResponse login(LoginRequest request) {
 
-        User user = repository.findByEmail(request.getEmail())
+        authenticationManager.authenticate(
+
+                new UsernamePasswordAuthenticationToken(
+
+                        request.getEmail(),
+
+                        request.getPassword()
+
+                )
+
+        );
+
+        User user = userRepository
+                .findByEmail(request.getEmail())
                 .orElseThrow(() ->
-                        new RuntimeException("Invalid Email"));
+                        new RuntimeException("User not found"));
 
-        if (!encoder.matches(
-                request.getPassword(),
-                user.getPassword())) {
+        String token = jwtUtil.generateToken(user.getEmail());
 
-            throw new RuntimeException(
-                    "Invalid Password");
-        }
+        LoginResponse response = new LoginResponse();
 
-        String token =
-                jwtUtil.generateToken(user.getEmail());
+        response.setId(user.getId());
 
-        return new LoginResponse(
-                token,
-                user.getFullName(),
-                user.getRole());
+        response.setToken(token);
+
+        response.setUsername(user.getUsername());
+
+        response.setEmail(user.getEmail());
+
+        response.setDepartment(user.getDepartment());
+
+        response.setRole(user.getRole());
+
+        return response;
 
     }
 

@@ -1,96 +1,420 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
+import { motion } from "framer-motion";
+import { toast } from "react-toastify";
+
+import {
+  FaEye,
+  FaEyeSlash,
+  FaShieldAlt,
+} from "react-icons/fa";
+
 import { useAuth } from "./AuthContext";
+
 import "./Auth.css";
 
 function Register() {
 
-    const { register } = useAuth();
+  const { register } = useAuth();
 
-    const [username,setUsername]=useState("");
-    const [email,setEmail]=useState("");
-    const [password,setPassword]=useState("");
-    const [confirm,setConfirm]=useState("");
+  const [form, setForm] = useState({
 
-    const submit=(e)=>{
+    username: "",
 
-        e.preventDefault();
+    email: "",
 
-        if(password!==confirm){
-            alert("Passwords do not match");
-            return;
-        }
+    department: "",
 
-        register(username,email,password);
+    role: "USER",
+
+    password: "",
+
+    confirmPassword: "",
+
+  });
+
+  const [loading, setLoading] = useState(false);
+
+  const [showPassword, setShowPassword] = useState(false);
+
+  // ==========================================
+  // Handle Input Change
+  // ==========================================
+
+  const update = (e) => {
+
+    setForm({
+
+      ...form,
+
+      [e.target.name]: e.target.value,
+
+    });
+
+  };
+
+  // ==========================================
+  // Register
+  // ==========================================
+
+  const submit = async (e) => {
+
+    e.preventDefault();
+
+    // Username
+
+    if (!form.username.trim()) {
+
+      toast.warning("Please enter your username.");
+
+      return;
 
     }
 
-    return(
+    // Email
 
-<div className="auth-container">
+    if (!form.email.trim()) {
 
-<div className="auth-card">
+      toast.warning("Please enter your email.");
 
-<h1>Create Account</h1>
+      return;
 
-<p>Register to SecureOps</p>
+    }
 
-<form onSubmit={submit}>
+    const emailRegex =
+      /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-<input
-placeholder="Username"
-value={username}
-onChange={(e)=>setUsername(e.target.value)}
-required
-/>
+    if (!emailRegex.test(form.email.trim())) {
 
-<input
-type="email"
-placeholder="Email"
-value={email}
-onChange={(e)=>setEmail(e.target.value)}
-required
-/>
+      toast.error("Please enter a valid email address.");
 
-<input
-type="password"
-placeholder="Password"
-value={password}
-onChange={(e)=>setPassword(e.target.value)}
-required
-/>
+      return;
 
-<input
-type="password"
-placeholder="Confirm Password"
-value={confirm}
-onChange={(e)=>setConfirm(e.target.value)}
-required
-/>
+    }
 
-<button>
-Register
-</button>
+    // Department
 
-</form>
+    if (!form.department.trim()) {
 
-<span>
+      toast.warning("Please enter your department.");
 
-Already have account?
+      return;
 
-<Link to="/login">
+    }
 
- Login
+    // Password
 
-</Link>
+    if (!form.password) {
 
-</span>
+      toast.warning("Please enter your password.");
 
-</div>
+      return;
 
-</div>
+    }
 
-    )
+    if (form.password.length < 6) {
+
+      toast.error(
+        "Password must contain at least 6 characters."
+      );
+
+      return;
+
+    }
+
+    // Confirm Password
+
+    if (!form.confirmPassword) {
+
+      toast.warning("Please confirm your password.");
+
+      return;
+
+    }
+
+    if (form.password !== form.confirmPassword) {
+
+      toast.error("Passwords do not match.");
+
+      return;
+
+    }
+
+    setLoading(true);
+
+    try {
+
+      const success = await register({
+
+        username: form.username.trim(),
+
+        email: form.email.trim().toLowerCase(),
+
+        department: form.department.trim(),
+
+        role: form.role,
+
+        password: form.password,
+
+      });
+
+      if (success) {
+
+        setForm({
+
+          username: "",
+
+          email: "",
+
+          department: "",
+
+          role: "USER",
+
+          password: "",
+
+          confirmPassword: "",
+
+        });
+
+      }
+
+    } finally {
+
+      setLoading(false);
+
+    }
+
+  };
+
+  return (
+
+    <div className="auth-container">
+
+      <motion.div
+
+        className="auth-card register-card"
+
+        initial={{
+          opacity: 0,
+          y: 60,
+        }}
+
+        animate={{
+          opacity: 1,
+          y: 0,
+        }}
+
+        transition={{
+          duration: 0.6,
+        }}
+
+      >
+
+        {/* Logo */}
+
+        <div className="logo">
+
+          <FaShieldAlt />
+
+          <h1>SentinelCore</h1>
+
+        </div>
+
+        <h2>Create Account</h2>
+
+        <p>
+
+          Enterprise Security Operations Center
+
+        </p>
+
+        {/* Form */}
+
+        <form onSubmit={submit}>
+
+          <input
+
+            type="text"
+
+            name="username"
+
+            placeholder="Username"
+
+            value={form.username}
+
+            onChange={update}
+
+          />
+
+          <input
+
+            type="email"
+
+            name="email"
+
+            placeholder="Email Address"
+
+            value={form.email}
+
+            onChange={update}
+
+          />
+
+          <input
+
+            type="text"
+
+            name="department"
+
+            placeholder="Department"
+
+            value={form.department}
+
+            onChange={update}
+
+          />
+
+          <select
+
+            name="role"
+
+            value={form.role}
+
+            onChange={update}
+
+          >
+
+            <option value="USER">
+
+              USER
+
+            </option>
+
+           {/* <option value="ITSM">
+
+              ITSM
+
+            </option> */}
+
+            <option value="ADMIN">
+
+              ADMIN
+
+            </option>
+
+          </select>
+
+          {/* Password */}
+
+          <div className="password-box">
+
+            <input
+
+              type={
+                showPassword
+                  ? "text"
+                  : "password"
+              }
+
+              name="password"
+
+              placeholder="Password"
+
+              value={form.password}
+
+              onChange={update}
+
+            />
+
+            <button
+
+              type="button"
+
+              className="eye"
+
+              onClick={() =>
+                setShowPassword(
+                  !showPassword
+                )
+              }
+
+            >
+
+              {showPassword ? (
+
+                <FaEyeSlash />
+
+              ) : (
+
+                <FaEye />
+
+              )}
+
+            </button>
+
+          </div>
+
+          {/* Confirm Password */}
+
+          <input
+
+            type={
+              showPassword
+                ? "text"
+                : "password"
+            }
+
+            name="confirmPassword"
+
+            placeholder="Confirm Password"
+
+            value={form.confirmPassword}
+
+            onChange={update}
+
+          />
+
+          {/* Register */}
+
+          <button
+
+            type="submit"
+
+            className="login-btn"
+
+            disabled={loading}
+
+          >
+
+            {loading
+
+              ? "Creating Account..."
+
+              : "Register"}
+
+          </button>
+
+        </form>
+
+        {/* Login */}
+
+        <div className="bottom-link">
+
+          Already have an account?
+
+          <Link to="/login">
+
+            Login
+
+          </Link>
+
+        </div>
+
+      </motion.div>
+
+    </div>
+
+  );
 
 }
 

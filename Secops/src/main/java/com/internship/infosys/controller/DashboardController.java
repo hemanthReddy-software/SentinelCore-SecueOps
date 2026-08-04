@@ -1,28 +1,32 @@
 package com.internship.infosys.controller;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import com.internship.infosys.dto.DashboardResponse;
 import com.internship.infosys.service.DashboardService;
 
-import lombok.RequiredArgsConstructor;
-
 @RestController
 @RequestMapping("/api/dashboard")
-@RequiredArgsConstructor
 @CrossOrigin(origins = "http://localhost:5173")
 public class DashboardController {
 
-    private final DashboardService dashboardService;
+    @Autowired
+    private DashboardService dashboardService;
+
+    // ============================
+    // Dashboard
+    // ============================
 
     @GetMapping
-    public ResponseEntity<DashboardResponse> getDashboard() {
+    @PreAuthorize("hasAnyRole('ADMIN','ITSM','USER')")
+    public ResponseEntity<DashboardResponse> dashboard() {
 
-        System.out.println("Dashboard API Called");
+        return ResponseEntity.ok(
+                dashboardService.getDashboard());
 
-        DashboardResponse response = dashboardService.getDashboard();
-
-        return ResponseEntity.ok(response);
     }
+
 }

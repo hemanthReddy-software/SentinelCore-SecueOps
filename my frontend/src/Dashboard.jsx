@@ -1,228 +1,2675 @@
-import { useEffect, useState } from "react";
+// src/Dashboard.jsx
+
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
+
+import { motion } from "framer-motion";
+
+import {
+  FaServer,
+  FaUsers,
+  FaShieldAlt,
+  FaBug,
+  FaDatabase,
+  FaCloud,
+  FaExclamationTriangle,
+  FaCheckCircle,
+  FaArrowUp,
+  FaArrowDown,
+  FaMicrochip,
+  FaNetworkWired,
+  FaMemory,
+  FaHdd,
+  FaClock,
+  FaWifi,
+} from "react-icons/fa";
+
 import Sidebar from "./Sidebar";
 import Navbar from "./Navbar";
-import "./Dashboard.css";
+import Footer from "./Footer";
+
 import API from "./api/axios";
 
+import "./Dashboard.css";
+
 function Dashboard() {
+
+  /* =====================================================
+      USER
+  ===================================================== */
+
   const [user, setUser] = useState({
-    fullName: "",
+    username: "",
     email: "",
     role: "",
+    department: "",
   });
 
-  const [dashboard, setDashboard] = useState({});
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  /* =====================================================
+      DASHBOARD
+  ===================================================== */
 
-  useEffect(() => {
-    loadDashboard();
-  }, []);
+  const [dashboard, setDashboard] = useState({
 
-  const loadDashboard = async () => {
-    try {
-      setLoading(true);
+    assets: 0,
+    servers: 0,
+    endpoints: 0,
+    users: 0,
 
-      console.log("Token:", localStorage.getItem("token"));
+    alerts: 0,
+    incidents: 0,
+    vulnerabilities: 0,
+    securityScore: 0,
 
-      // ============================
-      // Load Logged-in User
-      // ============================
-      try {
-        const profileRes = await API.get("/profile");
+    healthy: 0,
+    warning: 0,
+    critical: 0,
+    offline: 0,
 
-        console.log("Profile Response:", profileRes.data);
+    cpu: 0,
+    memory: 0,
+    disk: 0,
+    network: 0,
+    gpu: 0,
+    database: 0,
 
-        setUser(profileRes.data);
+    upload: 0,
+    download: 0,
+    latency: 0,
+    packetLoss: 0,
 
-        localStorage.setItem(
-          "currentUser",
-          JSON.stringify(profileRes.data)
-        );
-      } catch (profileError) {
-        console.log("Profile API Failed");
+    malware: 0,
+    phishing: 0,
+    ransomware: 0,
+    ddos: 0,
 
-        const localUser = JSON.parse(
-          localStorage.getItem("currentUser")
-        );
+    uptime: 0,
 
-        if (localUser) {
-          setUser(localUser);
-        }
-      }
+    cloud: [],
+    recommendations: [],
+    activities: [],
 
-      // ============================
-      // Load Dashboard Data
-      // ============================
-      const dashboardRes = await API.get("/dashboard");
+    alertList: [],
+  });
 
-      console.log("Dashboard Response:", dashboardRes.data);
+  /* =====================================================
+      LIVE DATA
+  ===================================================== */
 
-      setDashboard(dashboardRes.data);
+  const [assets, setAssets] = useState([]);
+  const [users, setUsers] = useState([]);
 
-      setError("");
-    } catch (err) {
-      console.error(err);
+  const [loading, setLoading] =
+    useState(true);
 
-      if (err.response) {
-        setError(
-          `Backend Error (${err.response.status}) : ${
-            typeof err.response.data === "string"
-              ? err.response.data
-              : JSON.stringify(err.response.data)
-          }`
-        );
-      } else if (err.request) {
-        setError("Backend is running but no response received.");
-      } else {
-        setError(err.message);
-      }
-    } finally {
-      setLoading(false);
-    }
+  const [refreshing, setRefreshing] =
+    useState(false);
+
+  const [error, setError] =
+    useState("");
+
+  /* =====================================================
+      HELPERS
+  ===================================================== */
+
+  const toNumber = (
+    value,
+    fallback = 0
+  ) => {
+
+    const number =
+      Number(value);
+
+    return Number.isFinite(number)
+      ? number
+      : fallback;
   };
 
-  if (loading) {
-    return (
-      <div style={{ color: "white", padding: 20 }}>
-        <h2>Loading...</h2>
-      </div>
+  const clampPercentage = (
+    value
+  ) => {
+
+    const number =
+      toNumber(value);
+
+    return Math.max(
+      0,
+      Math.min(100, number)
     );
+
+  };
+
+  const normalizeText = (
+    value
+  ) => {
+
+    return String(
+      value ?? ""
+    )
+      .trim()
+      .toLowerCase();
+
+  };
+
+  /* =====================================================
+      PROFILE
+  ===================================================== */
+
+  const loadProfile = async () => {
+
+    try {
+
+      const response =
+        await API.get(
+          "/users/profile"
+        );
+
+      const profile =
+        response?.data || {};
+
+      setUser(profile);
+
+      localStorage.setItem(
+        "currentUser",
+        JSON.stringify(profile)
+      );
+
+      return profile;
+
+    } catch (err) {
+
+      console.error(
+        "Profile load error:",
+        err
+      );
+
+      try {
+
+        const localUser =
+          JSON.parse(
+            localStorage.getItem(
+              "currentUser"
+            ) || "null"
+          );
+
+        if (localUser) {
+
+          setUser(localUser);
+
+          return localUser;
+
+        }
+
+      } catch (storageError) {
+
+        console.error(
+          "Storage error:",
+          storageError
+        );
+
+      }
+
+      return null;
+
+    }
+
+  };
+
+  /* =====================================================
+      DASHBOARD API
+  ===================================================== */
+
+  const loadDashboardMetrics =
+    async () => {
+
+      const response =
+        await API.get(
+          "/dashboard"
+        );
+
+      return (
+        response?.data || {}
+      );
+
+    };
+
+  /* =====================================================
+      ASSETS API
+  ===================================================== */
+
+  const loadAssets =
+    async () => {
+
+      try {
+
+        const response =
+          await API.get(
+            "/assets"
+          );
+
+        const data =
+          Array.isArray(
+            response?.data
+          )
+            ? response.data
+            : [];
+
+        setAssets(data);
+
+        return data;
+
+      } catch (err) {
+
+        console.error(
+          "Assets load error:",
+          err
+        );
+
+        return [];
+
+      }
+
+    };
+
+  /* =====================================================
+      USERS API
+  ===================================================== */
+
+  const loadUsers =
+    async () => {
+
+      try {
+
+        const response =
+          await API.get(
+            "/users"
+          );
+
+        const data =
+          Array.isArray(
+            response?.data
+          )
+            ? response.data
+            : [];
+
+        setUsers(data);
+
+        return data;
+
+      } catch (err) {
+
+        console.error(
+          "Users load error:",
+          err
+        );
+
+        return [];
+
+      }
+
+    };
+
+  /* =====================================================
+      GENERATE ALERTS FROM ASSETS
+  ===================================================== */
+
+  const generateAlertsFromAssets =
+    (assetList) => {
+
+      const generatedAlerts = [];
+
+      if (
+        !Array.isArray(
+          assetList
+        )
+      ) {
+
+        return generatedAlerts;
+
+      }
+
+      assetList.forEach(
+        (asset) => {
+
+          const assetName =
+            asset.assetName ||
+            asset.hostname ||
+            asset.name ||
+            `Asset ${asset.id}`;
+
+          /* ==========================================
+              CRITICAL HEALTH
+          ========================================== */
+
+          if (
+            normalizeText(
+              asset.health
+            ) === "critical"
+          ) {
+
+            generatedAlerts.push({
+
+              id:
+                `health-${asset.id}`,
+
+              assetId:
+                asset.id,
+
+              assetName,
+
+              type:
+                "Health",
+
+              severity:
+                "Critical",
+
+              status:
+                "OPEN",
+
+              description:
+                "Asset health is in critical condition.",
+
+            });
+
+          }
+
+          /* ==========================================
+              INACTIVE ASSET
+          ========================================== */
+
+          if (
+            normalizeText(
+              asset.status
+            ) === "inactive"
+          ) {
+
+            generatedAlerts.push({
+
+              id:
+                `status-${asset.id}`,
+
+              assetId:
+                asset.id,
+
+              assetName,
+
+              type:
+                "Status",
+
+              severity:
+                "High",
+
+              status:
+                "OPEN",
+
+              description:
+                "Asset is currently inactive.",
+
+            });
+
+          }
+
+          /* ==========================================
+              RISK
+          ========================================== */
+
+          const riskScore =
+            toNumber(
+              asset.riskScore
+            );
+
+          if (
+            riskScore >= 80
+          ) {
+
+            generatedAlerts.push({
+
+              id:
+                `risk-${asset.id}`,
+
+              assetId:
+                asset.id,
+
+              assetName,
+
+              type:
+                "Security Risk",
+
+              severity:
+                "Critical",
+
+              status:
+                "OPEN",
+
+              description:
+                `High security risk detected. Risk score: ${riskScore}%.`,
+
+            });
+
+          } else if (
+            riskScore >= 50
+          ) {
+
+            generatedAlerts.push({
+
+              id:
+                `risk-${asset.id}`,
+
+              assetId:
+                asset.id,
+
+              assetName,
+
+              type:
+                "Security Risk",
+
+              severity:
+                "Medium",
+
+              status:
+                "OPEN",
+
+              description:
+                `Medium security risk detected. Risk score: ${riskScore}%.`,
+
+            });
+
+          }
+
+        }
+      );
+
+      return generatedAlerts;
+
+    };
+
+  /* =====================================================
+      BUILD DASHBOARD FROM REAL DATA
+  ===================================================== */
+
+  const buildDashboard =
+    (
+      backendData,
+      assetData,
+      userData
+    ) => {
+
+      const safeAssets =
+        Array.isArray(
+          assetData
+        )
+          ? assetData
+          : [];
+
+      const safeUsers =
+        Array.isArray(
+          userData
+        )
+          ? userData
+          : [];
+
+      /* ==========================================
+          ASSET COUNTS
+      ========================================== */
+
+      const totalAssets =
+        safeAssets.length;
+
+      const servers =
+        safeAssets.filter(
+          (asset) =>
+            normalizeText(
+              asset.assetType ||
+              asset.type
+            ) === "server"
+        ).length;
+
+      const endpoints =
+        safeAssets.filter(
+          (asset) => {
+
+            const type =
+              normalizeText(
+                asset.assetType ||
+                asset.type
+              );
+
+            return [
+              "endpoint",
+              "laptop",
+              "desktop",
+              "mobile",
+            ].includes(type);
+
+          }
+        ).length;
+
+      /* ==========================================
+          HEALTH
+      ========================================== */
+
+      const healthy =
+        safeAssets.filter(
+          (asset) =>
+            normalizeText(
+              asset.health
+            ) === "healthy"
+        ).length;
+
+      const warning =
+        safeAssets.filter(
+          (asset) =>
+            normalizeText(
+              asset.health
+            ) === "warning"
+        ).length;
+
+      const criticalHealth =
+        safeAssets.filter(
+          (asset) =>
+            normalizeText(
+              asset.health
+            ) === "critical"
+        ).length;
+
+      const inactive =
+        safeAssets.filter(
+          (asset) =>
+            normalizeText(
+              asset.status
+            ) === "inactive"
+        ).length;
+
+      /* ==========================================
+          ALERT BOARD
+      ========================================== */
+
+      const generatedAlerts =
+        generateAlertsFromAssets(
+          safeAssets
+        );
+
+      /* ==========================================
+          INCIDENTS
+      ========================================== */
+
+      const incidents =
+        safeAssets.filter(
+          (asset) => {
+
+            const incidentType =
+              normalizeText(
+                asset.incidentType
+              );
+
+            return (
+              incidentType === "open" ||
+              incidentType ===
+                "investigating"
+            );
+
+          }
+        ).length;
+
+      /* ==========================================
+          RETURN
+      ========================================== */
+
+      return {
+
+        ...backendData,
+
+        assets:
+          totalAssets,
+
+          // servers:
+          // servers,
+
+        endpoints:
+          endpoints,
+
+        users:
+          safeUsers.length,
+
+        /*
+          IMPORTANT:
+          Alert count is generated from
+          the exact same asset rules
+          used in Alerts.jsx.
+        */
+
+        alerts:
+          generatedAlerts.length,
+
+        incidents:
+          backendData?.incidents ??
+          incidents,
+
+        healthy:
+          backendData?.healthy ??
+          healthy,
+
+        warning:
+          backendData?.warning ??
+          warning,
+
+        critical:
+          backendData?.critical ??
+          criticalHealth,
+
+        offline:
+          backendData?.offline ??
+          inactive,
+
+        alertList:
+          generatedAlerts,
+
+      };
+
+    };
+
+  /* =====================================================
+      LOAD ALL DATA
+  ===================================================== */
+
+  const loadAllData =
+    async (
+      showInitialLoader = false
+    ) => {
+
+      try {
+
+        if (
+          showInitialLoader
+        ) {
+
+          setLoading(true);
+
+        } else {
+
+          setRefreshing(true);
+
+        }
+
+        setError("");
+
+        const results =
+          await Promise.allSettled([
+
+            loadProfile(),
+
+            loadDashboardMetrics(),
+
+            loadAssets(),
+
+            loadUsers(),
+
+          ]);
+
+        const [
+          profileResult,
+          dashboardResult,
+          assetsResult,
+          usersResult,
+        ] = results;
+
+        /* ==========================================
+            PROFILE
+        ========================================== */
+
+        if (
+          profileResult.status ===
+          "rejected"
+        ) {
+
+          console.warn(
+            "Profile request failed."
+          );
+
+        }
+
+        /* ==========================================
+            BACKEND DASHBOARD
+        ========================================== */
+
+        const backendData =
+          dashboardResult.status ===
+          "fulfilled"
+            ? dashboardResult.value
+            : {};
+
+        /* ==========================================
+            ASSETS
+        ========================================== */
+
+        const assetData =
+          assetsResult.status ===
+          "fulfilled"
+            ? assetsResult.value
+            : [];
+
+        /* ==========================================
+            USERS
+        ========================================== */
+
+        const userData =
+          usersResult.status ===
+          "fulfilled"
+            ? usersResult.value
+            : [];
+
+        /* ==========================================
+            BUILD DASHBOARD
+        ========================================== */
+
+        const calculatedDashboard =
+          buildDashboard(
+            backendData,
+            assetData,
+            userData
+          );
+
+        setDashboard(
+          (previous) => ({
+
+            ...previous,
+
+            ...calculatedDashboard,
+
+            /* =========================
+                REAL RESOURCE VALUES
+            ========================= */
+
+            cpu:
+              backendData.cpu ??
+              backendData.cpuUsage ??
+              backendData.cpuPercent ??
+              previous.cpu ??
+              0,
+
+            memory:
+              backendData.memory ??
+              backendData.memoryUsage ??
+              backendData.memoryPercent ??
+              previous.memory ??
+              0,
+
+            disk:
+              backendData.disk ??
+              backendData.diskUsage ??
+              backendData.diskPercent ??
+              previous.disk ??
+              0,
+
+            gpu:
+              backendData.gpu ??
+              backendData.gpuUsage ??
+              previous.gpu ??
+              0,
+
+            database:
+              backendData.database ??
+              backendData.databaseUsage ??
+              previous.database ??
+              0,
+
+            network:
+              backendData.network ??
+              backendData.networkUsage ??
+              previous.network ??
+              0,
+
+            upload:
+              backendData.upload ??
+              backendData.uploadSpeed ??
+              previous.upload ??
+              0,
+
+            download:
+              backendData.download ??
+              backendData.downloadSpeed ??
+              previous.download ??
+              0,
+
+            latency:
+              backendData.latency ??
+              previous.latency ??
+              0,
+
+            packetLoss:
+              backendData.packetLoss ??
+              previous.packetLoss ??
+              0,
+
+            uptime:
+              backendData.uptime ??
+              previous.uptime ??
+              0,
+
+            securityScore:
+              backendData.securityScore ??
+              previous.securityScore ??
+              0,
+
+            vulnerabilities:
+              backendData.vulnerabilities ??
+              previous.vulnerabilities ??
+              0,
+
+            malware:
+              backendData.malware ??
+              previous.malware ??
+              0,
+
+            phishing:
+              backendData.phishing ??
+              previous.phishing ??
+              0,
+
+            ransomware:
+              backendData.ransomware ??
+              previous.ransomware ??
+              0,
+
+            ddos:
+              backendData.ddos ??
+              previous.ddos ??
+              0,
+
+            cloud:
+              backendData.cloud ??
+              previous.cloud ??
+              [],
+
+            recommendations:
+              backendData.recommendations ??
+              previous.recommendations ??
+              [],
+
+            activities:
+              backendData.activities ??
+              previous.activities ??
+              [],
+
+          })
+        );
+
+        /*
+          Dashboard endpoint is the only required
+          backend call. If it fails, show the error.
+        */
+
+        if (
+          dashboardResult.status ===
+          "rejected"
+        ) {
+
+          throw (
+            dashboardResult.reason
+          );
+
+        }
+
+      } catch (err) {
+
+        console.error(
+          "Dashboard load error:",
+          err?.response?.data ||
+            err?.message ||
+            err
+        );
+
+        if (
+          err?.response
+        ) {
+
+          setError(
+            err.response?.data
+              ?.message ||
+            "Server Error"
+          );
+
+        } else {
+
+          setError(
+            "Unable to connect to backend."
+          );
+
+        }
+
+      } finally {
+
+        if (
+          showInitialLoader
+        ) {
+
+          setLoading(false);
+
+        }
+
+        setRefreshing(false);
+
+      }
+
+    };
+
+  /* =====================================================
+      INITIAL LOAD + AUTO REFRESH
+  ===================================================== */
+
+  useEffect(() => {
+
+    let mounted = true;
+
+    const initialize =
+      async () => {
+
+        if (!mounted) return;
+
+        await loadAllData(
+          true
+        );
+
+      };
+
+    initialize();
+
+    const interval =
+      setInterval(() => {
+
+        if (
+          mounted
+        ) {
+
+          loadAllData(
+            false
+          );
+
+        }
+
+      }, 5000);
+
+    return () => {
+
+      mounted = false;
+
+      clearInterval(
+        interval
+      );
+
+    };
+
+  }, []);
+
+  /* =====================================================
+      SAFE VALUES
+  ===================================================== */
+
+  const cpuValue =
+    clampPercentage(
+      dashboard.cpu
+    );
+
+  const memoryValue =
+    clampPercentage(
+      dashboard.memory
+    );
+
+  const diskValue =
+    clampPercentage(
+      dashboard.disk
+    );
+
+  const gpuValue =
+    clampPercentage(
+      dashboard.gpu
+    );
+
+  const databaseValue =
+    clampPercentage(
+      dashboard.database
+    );
+
+  const securityScoreValue =
+    clampPercentage(
+      dashboard.securityScore
+    );
+
+  /* =====================================================
+      REAL ALERT COUNT
+  ===================================================== */
+
+  const alertCount =
+    dashboard.alertList?.length ||
+    0;
+
+  /* =====================================================
+      LOADING
+  ===================================================== */
+
+  if (loading) {
+
+    return (
+
+      <div
+        className="loading-screen"
+      >
+
+        <div
+          className="loader"
+        />
+
+        <h2>
+          Loading SentinelCore SecureOps...
+        </h2>
+
+      </div>
+
+    );
+
   }
+
+  /* =====================================================
+      ERROR
+  ===================================================== */
 
   if (error) {
+
     return (
-      <div style={{ color: "red", padding: 20 }}>
-        <h2>{error}</h2>
+
+      <div
+        className="error-screen"
+      >
+
+        <FaExclamationTriangle />
+
+        <h2>
+          {error}
+        </h2>
+
+        <button
+          type="button"
+          className="refresh-dashboard-btn"
+          onClick={() =>
+            loadAllData(true)
+          }
+        >
+          Retry
+        </button>
+
       </div>
+
     );
+
   }
 
+  /* =====================================================
+      UI
+  ===================================================== */
+
   return (
-    <div className="dashboard">
+
+    <div
+      className="dashboard"
+    >
+
       <Sidebar />
 
-      <div className="content">
+      <div
+        className="content"
+      >
+
         <Navbar />
 
-        {/* User Information */}
-        <div
-          style={{
-            marginBottom: "20px",
-            background: "#1f2937",
-            padding: "20px",
-            borderRadius: "10px",
-            color: "white",
+        {/* =================================================
+            HERO
+        ================================================= */}
+
+        <motion.div
+          className="hero-section"
+
+          initial={{
+            opacity: 0,
+            y: 30,
+          }}
+
+          animate={{
+            opacity: 1,
+            y: 0,
+          }}
+
+          transition={{
+            duration: 0.7,
           }}
         >
-          <h2>
-            Welcome,{" "}
-            {user.fullName || user.name || user.username || "Admin"}
-          </h2>
 
-          <p>
-            <strong>Email:</strong>{" "}
-            {user.email || "Not Available"}
-          </p>
+          <div>
 
-          <p>
-            <strong>Role:</strong>{" "}
-            {user.role || "ADMIN"}
-          </p>
+            <h1>
+
+              Welcome,{" "}
+
+              {user.username ||
+                user.name ||
+                "Administrator"}
+
+            </h1>
+
+            <p>
+
+              Monitor infrastructure,
+              detect threats,
+              manage incidents and
+              secure your enterprise
+              in real time.
+
+            </p>
+
+            {/* <small>
+
+              {refreshing
+
+                ? "Refreshing live data..."
+
+                : "Live data • Auto refresh every 5 seconds"}
+
+            </small> */}
+
+          </div>
+
+          <div
+            className="hero-score"
+          >
+
+            <FaShieldAlt
+              className="shield-icon"
+            />
+
+            <div>
+
+              <h2>
+
+                {securityScoreValue}%
+
+              </h2>
+
+              <span>
+                Security Score
+              </span>
+
+            </div>
+
+          </div>
+
+        </motion.div>
+
+        {/* =================================================
+            KPI CARDS
+        ================================================= */}
+
+        <div
+          className="dashboard-cards"
+        >
+
+          {[
+            {
+              title: "Assets",
+              value:
+                dashboard.assets,
+              icon:
+                <FaServer />,
+              color:
+                "#3b82f6",
+            },
+
+            {
+              title: "Servers",
+              value:
+                dashboard.servers,
+              icon:
+                <FaDatabase />,
+              color:
+                "#14b8a6",
+            },
+
+            {
+              title: "Endpoints",
+              value:
+                dashboard.endpoints,
+              icon:
+                <FaNetworkWired />,
+              color:
+                "#8b5cf6",
+            },
+
+            {
+              title: "Users",
+              value:
+                dashboard.users,
+              icon:
+                <FaUsers />,
+              color:
+                "#f97316",
+            },
+
+            {
+              title: "Alerts",
+              value:
+                alertCount,
+              icon:
+                <FaExclamationTriangle />,
+              color:
+                "#ef4444",
+            },
+
+            {
+              title: "Incidents",
+              value:
+                dashboard.incidents,
+              icon:
+                <FaBug />,
+              color:
+                "#ec4899",
+            },
+
+            {
+              title:
+                "Vulnerabilities",
+              value:
+                dashboard.vulnerabilities,
+              icon:
+                <FaShieldAlt />,
+              color:
+                "#dc2626",
+            },
+
+            {
+              title: "Uptime",
+              value:
+                `${toNumber(
+                  dashboard.uptime
+                )}%`,
+              icon:
+                <FaClock />,
+              color:
+                "#22c55e",
+            },
+
+          ].map(
+            (
+              card,
+              index
+            ) => (
+
+              <motion.div
+
+                key={
+                  card.title
+                }
+
+                className=
+                  "dashboard-card"
+
+                initial={{
+                  opacity: 0,
+                  y: 40,
+                }}
+
+                animate={{
+                  opacity: 1,
+                  y: 0,
+                }}
+
+                transition={{
+                  duration: 0.4,
+                  delay:
+                    index *
+                    0.08,
+                }}
+
+                whileHover={{
+                  y: -10,
+                  scale: 1.03,
+                }}
+
+              >
+
+                <div
+
+                  className=
+                    "card-icon"
+
+                  style={{
+                    background:
+                      card.color,
+                  }}
+
+                >
+
+                  {card.icon}
+
+                </div>
+
+                <div
+                  className=
+                    "card-content"
+                >
+
+                  <h2>
+                    {card.value}
+                  </h2>
+
+                  <p>
+                    {card.title}
+                  </p>
+
+                </div>
+
+              </motion.div>
+
+            )
+          )}
+
         </div>
 
-        {/* Top Cards */}
-        <div className="cards">
-          <div className="card">
-            <h3>Assets</h3>
-            <h1>{dashboard.assets ?? 0}</h1>
-          </div>
+        {/* =================================================
+            HEALTH
+        ================================================= */}
 
-          <div className="card">
-            <h3>Uptime</h3>
-            <h1>{dashboard.uptime ?? 0}%</h1>
-          </div>
+        <div
+          className="health-grid"
+        >
 
-          <div className="card">
-            <h3>Alerts</h3>
-            <h1>{dashboard.alerts ?? 0}</h1>
-          </div>
+          <motion.div
+            className=
+              "health-card healthy"
+            whileHover={{
+              scale: 1.03,
+            }}
+          >
+
+            <FaCheckCircle />
+
+            <h2>
+              {dashboard.healthy}
+            </h2>
+
+            <p>
+              Healthy Systems
+            </p>
+
+          </motion.div>
+
+          <motion.div
+            className=
+              "health-card warning"
+            whileHover={{
+              scale: 1.03,
+            }}
+          >
+
+            <FaExclamationTriangle />
+
+            <h2>
+              {dashboard.warning}
+            </h2>
+
+            <p>
+              Warnings
+            </p>
+
+          </motion.div>
+
+          <motion.div
+            className=
+              "health-card critical"
+            whileHover={{
+              scale: 1.03,
+            }}
+          >
+
+            <FaBug />
+
+            <h2>
+              {dashboard.critical}
+            </h2>
+
+            <p>
+              Critical Alerts
+            </p>
+
+          </motion.div>
+
+          <motion.div
+            className=
+              "health-card offline"
+            whileHover={{
+              scale: 1.03,
+            }}
+          >
+
+            <FaCloud />
+
+            <h2>
+              {dashboard.offline}
+            </h2>
+
+            <p>
+              Offline Devices
+            </p>
+
+          </motion.div>
+
         </div>
 
-        {/* Panels */}
-        <div className="grid">
-          <div className="panel">
-            <h2>Infrastructure Health</h2>
+        {/* =================================================
+            DASHBOARD GRID
+        ================================================= */}
 
-            <p>Servers : {dashboard.servers ?? 0}</p>
+        <div
+          className="dashboard-grid"
+        >
 
-            <p style={{ color: "#22c55e" }}>
-              Healthy : {dashboard.healthy ?? 0}
-            </p>
+          {/* =================================================
+              RESOURCE USAGE
+          ================================================= */}
 
-            <p style={{ color: "#facc15" }}>
-              Warning : {dashboard.warning ?? 0}
-            </p>
+          <motion.div
+            className=
+              "panel system-panel"
 
-            <p style={{ color: "#ef4444" }}>
-              Critical : {dashboard.critical ?? 0}
-            </p>
+            initial={{
+              opacity: 0,
+              x: -40,
+            }}
 
-            <br />
+            animate={{
+              opacity: 1,
+              x: 0,
+            }}
 
-            <h3>Cloud</h3>
+            transition={{
+              duration: 0.6,
+            }}
+          >
 
-            {dashboard.cloud?.length ? (
-              dashboard.cloud.map((cloud, index) => (
-                <p key={index}>{cloud}</p>
-              ))
-            ) : (
-              <p>No Cloud Information</p>
-            )}
-          </div>
+            <h2>
 
-          <div className="panel">
-            <h2>System Usage</h2>
+              <FaMicrochip />
+
+              System Resource Usage
+
+            </h2>
 
             {[
-              { name: "CPU", value: dashboard.cpu ?? 0 },
-              { name: "Memory", value: dashboard.memory ?? 0 },
-              { name: "Disk", value: dashboard.disk ?? 0 },
-              { name: "Network", value: dashboard.network ?? 0 },
-            ].map((item) => (
-              <div key={item.name}>
-                <p>
-                  {item.name}: {item.value}%
-                </p>
+              {
+                label:
+                  "CPU Usage",
+                value:
+                  cpuValue,
+                icon:
+                  <FaMicrochip />,
+                color:
+                  "#ef4444",
+              },
 
-                <div className="progress">
+              {
+                label:
+                  "Memory",
+                value:
+                  memoryValue,
+                icon:
+                  <FaMemory />,
+                color:
+                  "#3b82f6",
+              },
+
+              {
+                label:
+                  "Disk",
+                value:
+                  diskValue,
+                icon:
+                  <FaHdd />,
+                color:
+                  "#f59e0b",
+              },
+
+              {
+                label:
+                  "GPU",
+                value:
+                  gpuValue,
+                icon:
+                  <FaMicrochip />,
+                color:
+                  "#8b5cf6",
+              },
+
+              {
+                label:
+                  "Database",
+                value:
+                  databaseValue,
+                icon:
+                  <FaDatabase />,
+                color:
+                  "#14b8a6",
+              },
+
+            ].map(
+              (item) => (
+
+                <div
+                  className=
+                    "resource-item"
+                  key={
+                    item.label
+                  }
+                >
+
                   <div
-                    style={{
-                      width: `${item.value}%`,
-                    }}
-                  ></div>
+                    className=
+                      "resource-header"
+                  >
+
+                    <span>
+
+                      {item.icon}
+
+                      {" "}
+
+                      {item.label}
+
+                    </span>
+
+                    <strong>
+
+                      {item.value.toFixed(
+                        1
+                      )}
+
+                      %
+
+                    </strong>
+
+                  </div>
+
+                  <div
+                    className=
+                      "progress-bar"
+                  >
+
+                    <motion.div
+
+                      className=
+                        "progress-fill"
+
+                      style={{
+                        background:
+                          item.color,
+                      }}
+
+                      initial={{
+                        width: 0,
+                      }}
+
+                      animate={{
+                        width:
+                          `${item.value}%`,
+                      }}
+
+                      transition={{
+                        duration:
+                          0.8,
+                      }}
+
+                    />
+
+                  </div>
+
                 </div>
-              </div>
-            ))}
-          </div>
 
-          <div className="panel">
-            <h2>Alerts</h2>
-
-            {dashboard.alertList?.length ? (
-              dashboard.alertList.map((alert, index) => (
-                <p key={index}>{alert}</p>
-              ))
-            ) : (
-              <p>No Alerts</p>
+              )
             )}
 
-            <button>Investigate</button>
-          </div>
+          </motion.div>
+
+          {/* =================================================
+              NETWORK
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel network-panel"
+
+            initial={{
+              opacity: 0,
+              y: 30,
+            }}
+
+            animate={{
+              opacity: 1,
+              y: 0,
+            }}
+          >
+
+            <h2>
+
+              <FaNetworkWired />
+
+              Network Analytics
+
+            </h2>
+
+            <div
+              className=
+                "network-grid"
+            >
+
+              <div
+                className=
+                  "metric-card"
+              >
+
+                <FaArrowUp />
+
+                <h3>
+
+                  {toNumber(
+                    dashboard.upload
+                  )}
+
+                  {" "}MB
+
+                </h3>
+
+                <p>
+                  Upload
+                </p>
+
+              </div>
+
+              <div
+                className=
+                  "metric-card"
+              >
+
+                <FaArrowDown />
+
+                <h3>
+
+                  {toNumber(
+                    dashboard.download
+                  )}
+
+                  {" "}MB
+
+                </h3>
+
+                <p>
+                  Download
+                </p>
+
+              </div>
+
+              <div
+                className=
+                  "metric-card"
+              >
+
+                <FaWifi />
+
+                <h3>
+
+                  {toNumber(
+                    dashboard.latency
+                  )}
+
+                  {" "}ms
+
+                </h3>
+
+                <p>
+                  Latency
+                </p>
+
+              </div>
+
+              <div
+                className=
+                  "metric-card"
+              >
+
+                <FaNetworkWired />
+
+                <h3>
+
+                  {toNumber(
+                    dashboard.packetLoss
+                  )}
+
+                  %
+
+                </h3>
+
+                <p>
+                  Packet Loss
+                </p>
+
+              </div>
+
+            </div>
+
+          </motion.div>
+
+          {/* =================================================
+              THREATS
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel threat-panel"
+
+            initial={{
+              opacity: 0,
+              x: 40,
+            }}
+
+            animate={{
+              opacity: 1,
+              x: 0,
+            }}
+
+            transition={{
+              duration: 0.6,
+            }}
+          >
+
+            <h2>
+
+              <FaShieldAlt />
+
+              Threat Analytics
+
+            </h2>
+
+            <div
+              className=
+                "threat-grid"
+            >
+
+              <div
+                className=
+                  "threat-card malware"
+              >
+
+                <h1>
+                  {dashboard.malware}
+                </h1>
+
+                <p>
+                  Malware
+                </p>
+
+              </div>
+
+              <div
+                className=
+                  "threat-card phishing"
+              >
+
+                <h1>
+                  {dashboard.phishing}
+                </h1>
+
+                <p>
+                  Phishing
+                </p>
+
+              </div>
+
+              <div
+                className=
+                  "threat-card ransomware"
+              >
+
+                <h1>
+                  {dashboard.ransomware}
+                </h1>
+
+                <p>
+                  Ransomware
+                </p>
+
+              </div>
+
+              <div
+                className=
+                  "threat-card ddos"
+              >
+
+                <h1>
+                  {dashboard.ddos}
+                </h1>
+
+                <p>
+                  DDoS
+                </p>
+
+              </div>
+
+            </div>
+
+            <div
+              className=
+                "security-status"
+              style={{
+                marginTop:
+                  25,
+              }}
+            >
+
+              <h3>
+                Overall Security Status
+              </h3>
+
+              <div
+                className=
+                  "security-score-bar"
+              >
+
+                <motion.div
+
+                  initial={{
+                    width: 0,
+                  }}
+
+                  animate={{
+                    width:
+                      `${securityScoreValue}%`,
+                  }}
+
+                  transition={{
+                    duration:
+                      1.2,
+                  }}
+
+                  className=
+                    "security-fill"
+
+                >
+
+                  {securityScoreValue}%
+
+                </motion.div>
+
+              </div>
+
+            </div>
+
+          </motion.div>
+
+          {/* =================================================
+              INFRASTRUCTURE
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel system-info"
+
+            initial={{
+              opacity: 0,
+              y: 30,
+            }}
+
+            animate={{
+              opacity: 1,
+              y: 0,
+            }}
+          >
+
+            <h2>
+
+              <FaServer />
+
+              Infrastructure Summary
+
+            </h2>
+
+            <div
+              className=
+                "info-list"
+            >
+
+              <div>
+
+                <span>
+                  Total Assets
+                </span>
+
+                <strong>
+                  {dashboard.assets}
+                </strong>
+
+              </div>
+
+              <div>
+
+                <span>
+                  Servers
+                </span>
+
+                <strong>
+                  {dashboard.servers}
+                </strong>
+
+              </div>
+
+              <div>
+
+                <span>
+                  Endpoints
+                </span>
+
+                <strong>
+                  {dashboard.endpoints}
+                </strong>
+
+              </div>
+
+              <div>
+
+                <span>
+                  Users
+                </span>
+
+                <strong>
+                  {dashboard.users}
+                </strong>
+
+              </div>
+
+              <div>
+
+                <span>
+                  Alerts
+                </span>
+
+                <strong>
+                  {alertCount}
+                </strong>
+
+              </div>
+
+              <div>
+
+                <span>
+                  Security Score
+                </span>
+
+                <strong>
+                  {securityScoreValue}%
+                </strong>
+
+              </div>
+
+            </div>
+
+          </motion.div>
+
+          {/* =================================================
+              LIVE SECURITY ALERTS
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel alerts-panel"
+
+            initial={{
+              opacity: 0,
+              y: 40,
+            }}
+
+            animate={{
+              opacity: 1,
+              y: 0,
+            }}
+
+            transition={{
+              duration: 0.6,
+            }}
+          >
+
+            <h2>
+
+              <FaExclamationTriangle />
+
+              Live Security Alerts
+
+            </h2>
+
+            <div
+              className=
+                "alert-table"
+            >
+
+              <div
+                className=
+                  "alert-header"
+              >
+
+                <span>
+                  Severity
+                </span>
+
+                <span>
+                  Asset
+                </span>
+
+                <span>
+                  Category
+                </span>
+
+                <span>
+                  Status
+                </span>
+
+              </div>
+
+              {dashboard.alertList?.length > 0 ? (
+
+                dashboard.alertList
+                  .slice(0, 10)
+                  .map(
+                    (
+                      alert,
+                      index
+                    ) => (
+
+                      <motion.div
+
+                        key={
+                          alert.id ??
+                          index
+                        }
+
+                        whileHover={{
+                          scale:
+                            1.01,
+                        }}
+
+                        className={
+                          `alert-row ${normalizeText(
+                            alert.severity
+                          )}`
+                        }
+
+                      >
+
+                        <span>
+
+                          <strong>
+
+                            {
+                              alert.severity ||
+                              "Unknown"
+                            }
+
+                          </strong>
+
+                        </span>
+
+                        <span>
+
+                          {
+                            alert.assetName ||
+                            alert.asset ||
+                            "Unknown Asset"
+                          }
+
+                        </span>
+
+                        <span>
+
+                          {
+                            alert.type ||
+                            alert.category ||
+                            "Security"
+                          }
+
+                        </span>
+
+                        <span>
+
+                          {
+                            alert.status ||
+                            "OPEN"
+                          }
+
+                        </span>
+
+                      </motion.div>
+
+                    )
+                  )
+
+              ) : (
+
+                <p>
+                  No Alerts Available
+                </p>
+
+              )}
+
+            </div>
+
+          </motion.div>
+
+          {/* =================================================
+              RECENT ACTIVITIES
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel"
+
+            initial={{
+              opacity: 0,
+              x: -40,
+            }}
+
+            animate={{
+              opacity: 1,
+              x: 0,
+            }}
+
+            transition={{
+              duration:
+                0.6,
+            }}
+          >
+
+            <h2>
+
+              <FaClock />
+
+              Recent Activities
+
+            </h2>
+
+            <div
+              className=
+                "timeline"
+            >
+
+              {dashboard.activities?.length > 0 ? (
+
+                dashboard.activities.map(
+                  (
+                    activity,
+                    index
+                  ) => (
+
+                    <motion.div
+
+                      key={
+                        index
+                      }
+
+                      className=
+                        "timeline-item"
+
+                      initial={{
+                        opacity: 0,
+                        x: -20,
+                      }}
+
+                      animate={{
+                        opacity: 1,
+                        x: 0,
+                      }}
+
+                      transition={{
+                        delay:
+                          index *
+                          0.15,
+                      }}
+
+                    >
+
+                      <div
+                        className=
+                          "timeline-dot"
+                      />
+
+                      <div
+                        className=
+                          "timeline-content"
+                      >
+
+                        <h4>
+
+                          {
+                            typeof activity ===
+                            "string"
+
+                              ? activity
+
+                              : activity?.message ||
+                                activity?.title ||
+                                "Activity"
+                          }
+
+                        </h4>
+
+                        <p>
+
+                          {
+                            activity?.createdAt
+
+                              ? new Date(
+                                  activity.createdAt
+                                ).toLocaleString()
+
+                              : new Date().toLocaleString()
+                          }
+
+                        </p>
+
+                      </div>
+
+                    </motion.div>
+
+                  )
+                )
+
+              ) : (
+
+                <p>
+                  No recent activities.
+                </p>
+
+              )}
+
+            </div>
+
+          </motion.div>
+
+          {/* =================================================
+              CLOUD
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel"
+
+            initial={{
+              opacity: 0,
+              y: 30,
+            }}
+
+            animate={{
+              opacity: 1,
+              y: 0,
+            }}
+          >
+
+            <h2>
+
+              <FaCloud />
+
+              Cloud Infrastructure
+
+            </h2>
+
+            <div
+              className=
+                "cloud-grid"
+            >
+
+              {dashboard.cloud?.length > 0 ? (
+
+                dashboard.cloud.map(
+                  (
+                    item,
+                    index
+                  ) => (
+
+                    <motion.div
+
+                      key={
+                        index
+                      }
+
+                      whileHover={{
+                        scale:
+                          1.05,
+                      }}
+
+                      className=
+                        "cloud-card"
+
+                    >
+
+                      <FaCloud
+                        size={
+                          32
+                        }
+                      />
+
+                      <h3>
+                        {item}
+                      </h3>
+
+                    </motion.div>
+
+                  )
+                )
+
+              ) : (
+
+                <p>
+                  No cloud infrastructure data.
+                </p>
+
+              )}
+
+            </div>
+
+          </motion.div>
+
+          {/* =================================================
+              RECOMMENDATIONS
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel"
+
+            initial={{
+              opacity: 0,
+              x: 40,
+            }}
+
+            animate={{
+              opacity: 1,
+              x: 0,
+            }}
+
+            transition={{
+              duration:
+                0.7,
+            }}
+          >
+
+            <h2>
+
+              <FaShieldAlt />
+
+              Security Recommendations
+
+            </h2>
+
+            <div
+              className=
+                "recommendation-list"
+            >
+
+              {dashboard.recommendations?.length > 0 ? (
+
+                dashboard.recommendations.map(
+                  (
+                    item,
+                    index
+                  ) => (
+
+                    <motion.div
+
+                      key={
+                        index
+                      }
+
+                      className=
+                        "recommendation"
+
+                      whileHover={{
+                        x: 8,
+                      }}
+
+                    >
+
+                      <FaCheckCircle
+                        color=
+                          "#22c55e"
+                      />
+
+                      <p>
+
+                        {
+                          typeof item ===
+                          "string"
+
+                            ? item
+
+                            : item?.message ||
+                              item?.title ||
+                              "Recommendation"
+                        }
+
+                      </p>
+
+                    </motion.div>
+
+                  )
+                )
+
+              ) : (
+
+                <p>
+                  No recommendations available.
+                </p>
+
+              )}
+
+            </div>
+
+          </motion.div>
+
+          {/* =================================================
+              LIVE EVENT FEED
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel"
+
+            initial={{
+              opacity: 0,
+              y: 30,
+            }}
+
+            animate={{
+              opacity: 1,
+              y: 0,
+            }}
+          >
+
+            <h2>
+              🔥 Live Event Feed
+            </h2>
+
+            <div
+              className=
+                "event-feed"
+            >
+
+              <div>
+
+                <span
+                  className=
+                    "event-green"
+                />
+
+                Firewall policy updated
+
+              </div>
+
+              <div>
+
+                <span
+                  className=
+                    "event-blue"
+                />
+
+                Windows Defender Scan Completed
+
+              </div>
+
+              <div>
+
+                <span
+                  className=
+                    "event-yellow"
+                />
+
+                Patch Deployment Scheduled
+
+              </div>
+
+              <div>
+
+                <span
+                  className=
+                    "event-red"
+                />
+
+                High CPU detected on Server-01
+
+              </div>
+
+              <div>
+
+                <span
+                  className=
+                    "event-green"
+                />
+
+                Database Backup Successful
+
+              </div>
+
+              <div>
+
+                <span
+                  className=
+                    "event-blue"
+                />
+
+                User Login Verified
+
+              </div>
+
+            </div>
+
+          </motion.div>
+
+          {/* =================================================
+              HEALTH SUMMARY
+          ================================================= */}
+
+          <motion.div
+            className=
+              "panel"
+
+            initial={{
+              opacity: 0,
+              scale:
+                0.95,
+            }}
+
+            animate={{
+              opacity: 1,
+              scale: 1,
+            }}
+          >
+
+            <h2>
+              System Health Summary
+            </h2>
+
+            <div
+              className=
+                "health-summary"
+            >
+
+              <div>
+
+                <h3>
+                  {cpuValue.toFixed(1)}%
+                </h3>
+
+                <p>
+                  CPU
+                </p>
+
+              </div>
+
+              <div>
+
+                <h3>
+                  {memoryValue.toFixed(1)}%
+                </h3>
+
+                <p>
+                  Memory
+                </p>
+
+              </div>
+
+              <div>
+
+                <h3>
+                  {diskValue.toFixed(1)}%
+                </h3>
+
+                <p>
+                  Disk
+                </p>
+
+              </div>
+
+              <div>
+
+                <h3>
+                  {toNumber(
+                    dashboard.network
+                  )}
+                </h3>
+
+                <p>
+                  Network
+                </p>
+
+              </div>
+
+            </div>
+
+          </motion.div>
+
         </div>
+
+        <Footer />
+
       </div>
+
     </div>
+
   );
+
 }
 
 export default Dashboard;

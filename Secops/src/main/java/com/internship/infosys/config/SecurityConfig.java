@@ -8,89 +8,177 @@ import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.configuration.AuthenticationConfiguration;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.internship.infosys.security.JwtAuthenticationFilter;
+
 @Configuration
+@EnableMethodSecurity
 public class SecurityConfig {
 
-    // Password Encoder
-    @Bean
-    public PasswordEncoder passwordEncoder() {
-        return new BCryptPasswordEncoder();
+    private final JwtAuthenticationFilter jwtFilter;
+
+    public SecurityConfig(JwtAuthenticationFilter jwtFilter) {
+        this.jwtFilter = jwtFilter;
     }
 
-    // Authentication Manager
     @Bean
-    public AuthenticationManager authenticationManager(
-            AuthenticationConfiguration configuration) throws Exception {
-
-        return configuration.getAuthenticationManager();
-    }
-
-    // Security Configuration
-    @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http)
+    SecurityFilterChain securityFilterChain(HttpSecurity http)
             throws Exception {
 
         http
-                .csrf(csrf -> csrf.disable())
 
                 .cors(Customizer.withDefaults())
 
-                .sessionManagement(session ->
-                        session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .csrf(csrf -> csrf.disable())
+
+                .sessionManagement(session -> session
+
+                        .sessionCreationPolicy(
+                                SessionCreationPolicy.STATELESS))
 
                 .authorizeHttpRequests(auth -> auth
 
-                        // Allow browser preflight requests
-                        .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
-
+                        // ===========================
                         // Public APIs
-                        .requestMatchers("/api/auth/**").permitAll()
+                        // ===========================
 
-                        // Temporarily public for testing
-                        .requestMatchers("/api/users/**").permitAll()
-                        .requestMatchers("/api/dashboard/**").permitAll()
+                        .requestMatchers(
+                                "/api/auth/**")
+                        .permitAll()
 
-                        .anyRequest().authenticated());
+                        .requestMatchers(
+                                "/swagger-ui/**",
+                                "/v3/api-docs/**")
+                        .permitAll()
+
+                        // ===========================
+                        // Assets
+                        // ===========================
+
+                        .requestMatchers(HttpMethod.GET,
+                                "/api/assets/**")
+                        .hasAnyRole(
+                                "ADMIN",
+                                "ITSM",
+                                "USER")
+
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/assets/**")
+                        .hasAnyRole(
+                                "ADMIN",
+                                "ITSM")
+
+                        .requestMatchers(HttpMethod.PUT,
+                                "/api/assets/**")
+                        .hasAnyRole(
+                                "ADMIN",
+                                "ITSM")
+
+                        .requestMatchers(HttpMethod.DELETE,
+                                "/api/assets/**")
+                        .hasRole("ADMIN")
+
+                        // ===========================
+                        // Dashboard
+                        // ===========================
+
+                        .requestMatchers(
+                                "/api/dashboard/**")
+                        .authenticated()
+
+                        // ===========================
+                        // Users
+                        // ===========================
+
+                        .requestMatchers(
+                                "/api/users/**")
+                        .authenticated()
+
+                        // ===========================
+                        // Everything Else
+                        // ===========================
+
+                        .anyRequest()
+                        .authenticated()
+
+                )
+
+                .addFilterBefore(
+                        jwtFilter,
+                        UsernamePasswordAuthenticationFilter.class);
 
         return http.build();
+
     }
 
-    // CORS Configuration
+    // ==========================================
+    // Authentication Manager
+    // ==========================================
+
     @Bean
-    public CorsConfigurationSource corsConfigurationSource() {
+    AuthenticationManager authenticationManager(
+            AuthenticationConfiguration config)
+            throws Exception {
 
-        CorsConfiguration configuration = new CorsConfiguration();
+        return config.getAuthenticationManager();
 
-        configuration.setAllowedOriginPatterns(List.of("*"));
+    }
 
-        configuration.setAllowedMethods(List.of(
+    // ==========================================
+    // Password Encoder
+    // ==========================================
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+
+        return new BCryptPasswordEncoder();
+
+    }
+
+    // ==========================================
+    // CORS
+    // ==========================================
+
+    @Bean
+    CorsConfigurationSource corsConfigurationSource() {
+
+        CorsConfiguration config =
+                new CorsConfiguration();
+
+        config.setAllowedOrigins(List.of(
+                "http://localhost:5173"));
+
+        config.setAllowedMethods(List.of(
                 "GET",
                 "POST",
                 "PUT",
                 "DELETE",
                 "OPTIONS"));
 
-        configuration.setAllowedHeaders(List.of("*"));
+        config.setAllowedHeaders(List.of("*"));
 
-        configuration.setExposedHeaders(List.of("Authorization"));
-
-        configuration.setAllowCredentials(false);
+        config.setAllowCredentials(true);
 
         UrlBasedCorsConfigurationSource source =
                 new UrlBasedCorsConfigurationSource();
 
-        source.registerCorsConfiguration("/**", configuration);
+        source.registerCorsConfiguration(
+                "/**",
+                config);
 
         return source;
+
     }
+
 }
