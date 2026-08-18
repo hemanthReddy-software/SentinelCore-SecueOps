@@ -1,5 +1,5 @@
 🛡️ Cloud Security Monitoring System
-Cloud Security Monitoring System is a full-stack infrastructure monitoring and security operations platform built with React + Vite, Spring Boot, Spring Security/JWT, Spring Data JPA, and PostgreSQL.
+is a full-stack infrastructure monitoring and security operations platform built with React + Vite, Spring Boot, Spring Security/JWT, Spring Data JPA, and PostgreSQL.
 The system provides centralized management of IT assets, alerts, incidents, vulnerabilities, cloud resources, reports, users, authentication, role-based authorization, automatic discovery, and responsive/mobile UI.
 ---
 📋 Table of Contents
