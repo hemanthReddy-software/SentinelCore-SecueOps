@@ -933,7 +933,7 @@ flowchart TD
 ---
 📂 Recommended Repository Layout
 ```text
-SentinelCore-SecureOps/
+Cloud_Security_Monitoring_System/
 │
 ├── backend/
 │   ├── pom.xml
@@ -956,7 +956,7 @@ SentinelCore-SecureOps/
 ```
 ---
 👨‍💻 Project Summary
-SentinelCore SecureOps is a full-stack infrastructure monitoring and security operations platform.
+Cloud Security Monitoring System is a full-stack infrastructure monitoring and security operations platform.
 The major architecture is:
 ```text
 React
